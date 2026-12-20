@@ -57,7 +57,7 @@ void Simulator::enqueue_packet(LinkId link_id, PacketId packet_id) {
     }
     auto it = packets.find(packet_id);
     if (it == packets.end()) {
-        throw std::invalid_argument("Invalid or expired packet id");
+        throw std::invalid_argument("Invalid packet id");
     }
     if (it->second.enqueued) {
         throw std::logic_error("Packet already enqueued");
@@ -78,7 +78,7 @@ void Simulator::enqueue_on_link(LinkId link_id, PacketId packet_id) {
     const auto bytes = packet(packet_id).size_bytes;
 
     if (state.buffer_size > capacity || bytes > capacity - state.buffer_size) {
-
+        // buffer overflow
         state.dropped_packets++;
         packets.erase(packet_id);
         return;
