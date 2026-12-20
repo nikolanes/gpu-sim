@@ -20,8 +20,7 @@ int main() {
     Simulator sim(topology);
 
     for (int i = 0; i < 3; i++) {
-        PacketId packet = sim.add_packet({a, b, 1000});
-        sim.enqueue_packet(link, packet);
+        sim.send_packet({a,b,1000});
     }
 
     sim.run();

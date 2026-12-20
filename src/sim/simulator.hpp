@@ -2,26 +2,15 @@
 #include "event.hpp"
 #include "../network/topology.hpp"
 #include "../network/router.hpp"
+#include "../network/packet.hpp"
 #include "rdma.hpp"
+
+#include "endpoint.hpp"
+
 #include <iostream>
+#include <deque>
+#include <limits>
 
-enum class PacketType {
-    Data,
-    Ack
-};
-
-struct Packet {
-
-    NodeId src;
-    NodeId dst;
-    uint32_t size_bytes;
-
-    FlowId flow_id;
-    uint64_t seq_num;
-
-    PacketType type;
-
-};
 
 struct LinkState {
     queue<PacketId> buffer;
@@ -36,12 +25,20 @@ class Simulator {
 public:
     explicit Simulator(Topology& topology);
 
-    const SimTime now() const;
+    const SimTime now() const {
+        return now_ns;
+    }
+
+    const Packet& packet_at(PacketId id) const { 
+        return packets.at(id); 
+    }
 
     //void schedule(Event event);
     void run();
+
     PacketId add_packet(Packet p);
     void enqueue_packet(LinkId link_id, PacketId packet_id);
+    void send_packet(Packet packet);
 
     LinkState& link_state(LinkId id) {
         return link_states.at(id);
@@ -55,7 +52,11 @@ public:
         return flow_count++;
     }
 
-    RdmaEndpoint& endpoint(NodeId id);
+    Endpoint& endpoint(NodeId id);
+
+    void register_endpoint(NodeId id, unique_ptr<Endpoint> ep) {
+        endpoints.at(id) = std::move(ep);
+    }
 
 private:
     Topology& topology;
@@ -65,13 +66,13 @@ private:
     uint64_t delivered_packets{};
 
     vector<LinkState> link_states;
-    vector<Packet> packets;
+    deque<Packet> packets;
 
     Router router;
 
     priority_queue<Event, vector<Event>, EventCompare> event_heap;
 
-    vector<optional<RdmaEndpoint>> endpoints;
+    vector<unique_ptr<Endpoint>> endpoints;
     FlowId flow_count{};
 
     void handle_event(const Event& event);
@@ -79,5 +80,6 @@ private:
     void handle_transmission_finished(const Event& event);
     void handle_packet_arrived(const Event& event);
     void add_event(Event event);
+
 
 };

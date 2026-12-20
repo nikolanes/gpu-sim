@@ -15,14 +15,14 @@ Simulator::Simulator(Topology& topology)
     }
 
 
-RdmaEndpoint& Simulator::endpoint(NodeId id) {
-    auto& entry = endpoints.at(id);
+Endpoint& Simulator::endpoint(NodeId id) {
+    auto& ep = endpoints.at(id);
 
-    if (!entry.has_value()) {
-        throw runtime_error("Invalid RDMA endpoint");
+    if (!ep) {
+        throw runtime_error("Endpoint not registered");
     }
 
-    return entry.value();
+    return *ep;
 }    
 
 void Simulator::add_event(Event event) {
@@ -58,7 +58,7 @@ void Simulator::enqueue_packet(LinkId link_id, PacketId packet_id) {
 
         const auto& link = topology.link(link_id);
         const auto& packet = packets.at(packet_id);
-        if (link.config.buffer_capacity_bytes < state.buffer_size + packet.size_bytes) {
+        if (packet.size_bytes > link.config.buffer_capacity_bytes - state.buffer_size) {
             state.dropped_packets++;
         }
         else {
@@ -100,6 +100,11 @@ void Simulator::start_transmission(LinkId link_id, PacketId packet_id) {
         throw invalid_argument("Bandwidth cannot be 0");
     } else { 
         uint64_t bits = packet.size_bytes * 8ULL;
+
+        if (bits > numeric_limits<uint64_t>::max() / 1'000'000'000ULL) {
+            throw overflow_error("Packet too large for time calc");
+        }
+
         uint64_t nbits = bits * 1'000'000'000ULL;
 
         time = (nbits / bw) + (nbits % bw != 0 ? 1 : 0);
@@ -166,7 +171,9 @@ void Simulator::handle_packet_arrived(const Event& event) {
 
 
         delivered_packets++;
-        //endpoint(target_id).on_packet(packet_id, *this);
+        
+        endpoint(target_id).on_packet(packet, *this);
+        
         return;
     }
 
@@ -192,7 +199,19 @@ void Simulator::handle_event(const Event& event) {
 
 
 PacketId Simulator::add_packet(Packet packet) {
+    packet.validate();
+
     PacketId id = static_cast<PacketId>(packets.size());
-    packets.push_back(packet);
+    packets.push_back(std::move(packet));
     return id;
+}
+
+
+void Simulator::send_packet(Packet packet) {
+    LinkId link = router.next_hop(
+        packet.src, packet.dst, packet.flow_id
+    );
+
+    PacketId id = add_packet(std::move(packet));
+    enqueue_packet(link, id);
 }
