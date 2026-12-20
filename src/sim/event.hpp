@@ -8,7 +8,7 @@
 
 
 using SimTime = uint64_t;  // ns
-using PacketId = uint32_t;
+using PacketId = uint64_t;
 
 enum class EventType {
     TransmissionFinished,
